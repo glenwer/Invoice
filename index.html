@@ -96,7 +96,7 @@
   .outbar { max-width: 820px; margin: 0 auto 10px; display: flex; gap: 8px; justify-content: flex-end; align-items: center; }
   #outStatus { flex: 1; color: #fff; font-size: 13px; font-weight: 600; }
   .paper { background: #fff; color: #111; max-width: 820px; margin: 0 auto; padding: 28px 32px; border-radius: 4px; font-family: Arial, Helvetica, sans-serif; font-size: 13px; }
-  .paper .head { display: grid; grid-template-columns: 1fr 1fr 1fr; align-items: start; gap: 16px; }
+  .paper .head { display: grid; grid-template-columns: 1fr auto 1fr; align-items: start; gap: 16px; }
   .paper .head > .logo { grid-column: 1; grid-row: 1; }
   .paper .co { grid-column: 1; grid-row: 2; line-height: 1.5; }
   .paper .billto { grid-column: 2; grid-row: 2; }
@@ -759,7 +759,7 @@ async function openOutput() {
         '1813 Waukegan Road<br>Glenview,IL 60025<br>(847)998-0717<br>glenviewflorist1@gmail.com</div>' +
       '<div class="billto"><b>Bill To</b><br><b>' + esc(a.bill1) + '</b>' + (a.bill2 ? ' ' + esc(a.bill2) : '') + '<br>' +
         (a.attn ? 'Attn : ' + esc(a.attn) + '<br>' : '') +
-        (a.addr ? esc(a.addr) + '<br>' : '') + (a.city ? esc(a.city) + '<br>' : '') +
+        ((a.addr || a.city) ? '<span style="white-space:nowrap">' + esc([a.addr, a.city].filter(Boolean).join(' ')) + '</span><br>' : '') +
         (a.phone ? esc(a.phone) + '<br>' : '') + esc(a.email) + '</div>' +
       '<div class="inv"><h1>Invoice</h1><div class="invno"># ' + esc($('invNo').value) + '</div>' +
         '<table class="dates"><tr><td class="k">Invoice Date :</td><td class="v">' + esc(d.inv) + '</td></tr>' +
