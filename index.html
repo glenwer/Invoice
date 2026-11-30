@@ -566,7 +566,7 @@ function renderRows(data) {
   $('capacityMeta').textContent = 'Sheet usage: ' + data.used + ' / ' + data.capacity + ' rows (all months)';
 
   $('unassignedBox').innerHTML = data.unassigned.length
-    ? '<div class="warn">' + data.unassigned.length + ' row(s) have no Delivery Date and are not included in any invoice month: ' +
+    ? '<div class="warn">' + data.unassigned.length + ' row(s) have no invoice month and are not included in any invoice: ' +
       data.unassigned.map((r) => esc(r.nameTown || '(no name)') + ' [row ' + r.row + ']').join(', ') + '</div>'
     : '';
 
@@ -619,6 +619,7 @@ $('saveBtn').onclick = async () => {
   const payload = {
     action: editingRow ? 'update' : 'add',
     account: currentAccount().key,
+    month: $('month').value,   // the order is billed in the selected invoice month
     row: editingRow,
     orderDate: $('orderDate').value,
     deliveryDate: $('deliveryDate').value,
@@ -632,7 +633,6 @@ $('saveBtn').onclick = async () => {
     const wasEdit = !!editingRow;
     const keepOrder = $('orderDate').value, keepDelivery = $('deliveryDate').value;
     showMsg(wasEdit ? 'Order updated.' : 'Order added.', true);
-    if (keepDelivery) $('month').value = keepDelivery.slice(0, 7);
     resetForm();
     if (!wasEdit) { $('orderDate').value = keepOrder; $('deliveryDate').value = keepDelivery; dirtyDelivery = true; }
     refresh();
