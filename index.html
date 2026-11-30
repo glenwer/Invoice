@@ -356,20 +356,29 @@ function showMsg(text, ok) {
 
 const BUSY_TEXT = { accounts: 'Loading...', list: 'Loading...', add: 'Saving...', update: 'Saving...', delete: 'Deleting...',
                     saveBillTo: 'Saving...', saveInvoiceInfo: 'Saving...', addAccount: 'Creating account...', setOutputMonth: 'Syncing...' };
-let busyCount = 0, busyTimer = null;
+let busyCount = 0, busyTimer = null, busyTick = null, busyStart = 0, busyBase = '';
 function busyOn(text) {
   busyCount++;
   clearTimeout(busyTimer);
+  busyBase = text;
+  if (!busyStart) busyStart = Date.now();
   $('busyText').textContent = text;
   $('busyInline').classList.add('on');
   $('busyShield').classList.remove('hidden');   // invisible layer that blocks clicks while working
+  if (!busyTick) busyTick = setInterval(() => {
+    const sec = Math.round((Date.now() - busyStart) / 1000);
+    if (sec >= 3) $('busyText').textContent = busyBase + ' ' + sec + 's';   // shows that a slow answer is still being waited for
+  }, 1000);
 }
 function busyOff() {
   busyCount = Math.max(0, busyCount - 1);
   if (busyCount === 0) {
     clearTimeout(busyTimer);
     busyTimer = setTimeout(() => {
-      if (busyCount === 0) { $('busyInline').classList.remove('on'); $('busyShield').classList.add('hidden'); }
+      if (busyCount === 0) {
+        $('busyInline').classList.remove('on'); $('busyShield').classList.add('hidden');
+        clearInterval(busyTick); busyTick = null; busyStart = 0;
+      }
     }, 150);
   }
 }
@@ -381,7 +390,7 @@ async function api(payload) {
     const tries = READ_ACTIONS[payload.action] ? 2 : 1;
     for (let attempt = 1; ; attempt++) {
       const ctl = new AbortController();
-      const timer = setTimeout(() => ctl.abort(), 60000);
+      const timer = setTimeout(() => ctl.abort(), 120000);
       let text;
       try {
         const res = await fetch(API_URL, {
@@ -393,6 +402,7 @@ async function api(payload) {
         text = await res.text();
       } catch (e) {
         if (attempt < tries) continue;
+        if (!READ_ACTIONS[payload.action]) setTimeout(() => { if (typeof refresh === 'function') refresh(); }, 2500);   // show what actually got saved
         throw new Error(READ_ACTIONS[payload.action]
           ? 'Cannot reach the Apps Script server (network error or timeout). Check the internet connection and the API_URL, then press Refresh Data.'
           : 'No answer from the Apps Script server (network error or timeout). The change may or may not have been saved - press Refresh Data to check before trying again.');
