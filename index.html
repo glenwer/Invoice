@@ -374,17 +374,36 @@ function busyOff() {
   }
 }
 
+const READ_ACTIONS = { ping: 1, accounts: 1, list: 1 };   // safe to retry; writes are never retried (no duplicate rows)
 async function api(payload) {
   busyOn(BUSY_TEXT[payload.action] || 'Working...');
   try {
-    const res = await fetch(API_URL, {
-      method: 'POST',
-      headers: { 'Content-Type': 'text/plain;charset=utf-8' },   // avoids CORS preflight
-      body: JSON.stringify(payload)
-    });
-    const data = await res.json();
-    if (!data.ok) throw new Error(data.error || 'Request failed');
-    return data;
+    const tries = READ_ACTIONS[payload.action] ? 2 : 1;
+    for (let attempt = 1; ; attempt++) {
+      const ctl = new AbortController();
+      const timer = setTimeout(() => ctl.abort(), 60000);
+      let text;
+      try {
+        const res = await fetch(API_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },   // avoids CORS preflight
+          body: JSON.stringify(payload),
+          signal: ctl.signal
+        });
+        text = await res.text();
+      } catch (e) {
+        if (attempt < tries) continue;
+        throw new Error(READ_ACTIONS[payload.action]
+          ? 'Cannot reach the Apps Script server (network error or timeout). Check the internet connection and the API_URL, then press Refresh Data.'
+          : 'No answer from the Apps Script server (network error or timeout). The change may or may not have been saved - press Refresh Data to check before trying again.');
+      } finally { clearTimeout(timer); }
+      let data;
+      try { data = JSON.parse(text); } catch (e) {
+        throw new Error('The server did not return data. In Apps Script use Deploy > Manage deployments > Edit > New version (Execute as: Me, Access: Anyone) and authorize again if asked.');
+      }
+      if (!data.ok) throw new Error(data.error || 'Request failed');
+      return data;
+    }
   } finally { busyOff(); }
 }
 
@@ -822,8 +841,11 @@ $('printBtn').onclick = () => window.print();
 // ---------- boot ----------
 (async function start() {
   try {
+    let outdated = false;
+    try { await api({ action: 'ping' }); } catch (e) { if (/Unknown action/i.test(e.message)) outdated = true; else throw e; }
     accounts = (await api({ action: 'accounts' })).accounts;
     initApp();
+    if (outdated) showMsg('The Apps Script is an older version than this page. Paste the latest Code.gs, then Deploy > Manage deployments > Edit > New version.', false);
   } catch (e) { showMsg(e.message, false); }
 })();
 </script>
