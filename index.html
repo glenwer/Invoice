@@ -95,6 +95,7 @@
   #outOverlay { position: fixed; inset: 0; background: rgba(30,40,15,.55); z-index: 50; overflow: auto; padding: 14px; }
   .outbar { max-width: 820px; margin: 0 auto 10px; display: flex; gap: 8px; justify-content: flex-end; align-items: center; }
   #outStatus { flex: 1; color: #fff; font-size: 13px; font-weight: 600; }
+  #outWarn { color: #ffe08a; font-size: 12px; font-weight: 600; max-width: 55%; }
   .paper { background: #fff; color: #111; max-width: 820px; margin: 0 auto; padding: 28px 32px; border-radius: 4px; font-family: Arial, Helvetica, sans-serif; font-size: 13px; }
   .paper .head { display: grid; grid-template-columns: 1fr auto 1fr; align-items: start; gap: 16px; }
   .paper .head > .logo { grid-column: 1; grid-row: 1; }
@@ -318,6 +319,7 @@
 <div id="outOverlay" class="hidden">
   <div class="outbar">
     <span id="outStatus"></span>
+    <span id="outWarn"></span>
     <button class="btn" id="pdfBtn" type="button">Download PDF</button>
     <button class="btn ghost" id="printBtn" type="button">Print</button>
     <button class="btn ghost" id="closeOutBtn" type="button">Close</button>
@@ -356,27 +358,28 @@ function showMsg(text, ok) {
 
 const BUSY_TEXT = { accounts: 'Loading...', list: 'Loading...', add: 'Saving...', update: 'Saving...', delete: 'Deleting...',
                     saveBillTo: 'Saving...', saveInvoiceInfo: 'Saving...', addAccount: 'Creating account...', setOutputMonth: 'Syncing...' };
-let busyCount = 0, busyTimer = null, busyTick = null, busyStart = 0, busyBase = '';
-function busyOn(text) {
+let busyCount = 0, blockCount = 0, busyTimer = null, busyTick = null, busyStart = 0, busyBase = '';
+function busyOn(text, blocking) {
   busyCount++;
   clearTimeout(busyTimer);
   busyBase = text;
   if (!busyStart) busyStart = Date.now();
   $('busyText').textContent = text;
   $('busyInline').classList.add('on');
-  $('busyShield').classList.remove('hidden');   // invisible layer that blocks clicks while working
+  if (blocking !== false) { blockCount++; $('busyShield').classList.remove('hidden'); }   // invisible layer that blocks clicks while working
   if (!busyTick) busyTick = setInterval(() => {
     const sec = Math.round((Date.now() - busyStart) / 1000);
     if (sec >= 3) $('busyText').textContent = busyBase + ' ' + sec + 's';   // shows that a slow answer is still being waited for
   }, 1000);
 }
-function busyOff() {
+function busyOff(blocking) {
   busyCount = Math.max(0, busyCount - 1);
+  if (blocking !== false) { blockCount = Math.max(0, blockCount - 1); if (blockCount === 0) $('busyShield').classList.add('hidden'); }
   if (busyCount === 0) {
     clearTimeout(busyTimer);
     busyTimer = setTimeout(() => {
       if (busyCount === 0) {
-        $('busyInline').classList.remove('on'); $('busyShield').classList.add('hidden');
+        $('busyInline').classList.remove('on');
         clearInterval(busyTick); busyTick = null; busyStart = 0;
       }
     }, 150);
@@ -384,8 +387,9 @@ function busyOff() {
 }
 
 const READ_ACTIONS = { ping: 1, accounts: 1, list: 1 };   // safe to retry; writes are never retried (no duplicate rows)
-async function api(payload) {
-  busyOn(BUSY_TEXT[payload.action] || 'Working...');
+async function api(payload, opts) {
+  const blocking = !(opts && opts.quiet);
+  busyOn(BUSY_TEXT[payload.action] || 'Working...', blocking);
   try {
     const tries = READ_ACTIONS[payload.action] ? 2 : 1;
     for (let attempt = 1; ; attempt++) {
@@ -414,7 +418,7 @@ async function api(payload) {
       if (!data.ok) throw new Error(data.error || 'Request failed');
       return data;
     }
-  } finally { busyOff(); }
+  } finally { busyOff(blocking); }
 }
 
 // ---------- App ----------
@@ -671,24 +675,27 @@ $('saveBtn').onclick = async () => {
 };
 
 // ---------- Paid Date / sheet month / Bill To ----------
-async function saveInvoiceInfo(okText) {
+async function saveInvoiceInfo(okText, quiet) {
   const invVal = noData ? '' : $('invNo').value.trim();
   if (invVal !== '' && !/^\d+$/.test(invVal)) { showMsg('Invoice # must be a whole number.', false); return false; }
   const btn = $('paidBtn');
-  btn.disabled = true;
+  if (!quiet) btn.disabled = true;
   try {
     const acct = currentAccount();
     const res = await api({ action: 'saveInvoiceInfo', account: acct.key, month: $('month').value,
                             invoiceNo: invVal, invoiceDate: $('invDate').value, dueDate: $('dueDate').value,
-                            paidDate: $('paidDate').value });
+                            paidDate: $('paidDate').value }, { quiet: !!quiet });
     lastData.paidDate = $('paidDate').value;
     lastData.invoiceNo = invVal;
     if (res.nextInvoice) acct.nextInvoice = res.nextInvoice;
     if (okText) showMsg(okText, true);
+    if (quiet) $('outWarn').textContent = '';
     $('acctMeta').textContent = '';
     btn.disabled = false;
     return true;
-  } catch (e) { showMsg(e.message, false); }
+  } catch (e) {
+    if (quiet) $('outWarn').textContent = 'Not saved to the sheet: ' + e.message; else showMsg(e.message, false);
+  }
   btn.disabled = false;
   return false;
 }
@@ -769,7 +776,9 @@ async function openOutput() {
   const d = { inv: isoToMdyFull($('invDate').value), due: isoToMdyFull($('dueDate').value) };
   if (!a || !$('month').value || !d.inv) { showMsg('Select an account and invoice month first.', false); return; }
   if (noData) { showMsg('No data for this month - there is nothing to invoice.', false); return; }
-  if (!(await saveInvoiceInfo(null))) return;   // keep the sheet in step with the number and dates printed on the invoice
+  const ivNo = $('invNo').value.trim();
+  if (!/^\d+$/.test(ivNo)) { showMsg('Enter a valid Invoice # first.', false); return; }
+  $('outWarn').textContent = '';
   const rows = sortedRows(lastData);
   let total = 0;
   const body = rows.map((r, i) => {
@@ -804,6 +813,7 @@ async function openOutput() {
   $('outOverlay').classList.remove('hidden');
   $('outOverlay').scrollTop = 0;
   setTimeout(makePdf, 60);   // create the PDF automatically
+  saveInvoiceInfo(null, true);   // keep the sheet in step with the invoice, in the background (the invoice does not wait for it)
 }
 
 // ---------- PDF: "MM-DD-YY Account Name.pdf" (MM-DD-YY = Invoice Date) ----------
