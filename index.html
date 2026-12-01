@@ -358,43 +358,45 @@ function showMsg(text, ok) {
 
 const BUSY_TEXT = { accounts: 'Loading...', list: 'Loading...', add: 'Saving...', update: 'Saving...', delete: 'Deleting...',
                     saveBillTo: 'Saving...', saveInvoiceInfo: 'Saving...', addAccount: 'Creating account...', setOutputMonth: 'Syncing...' };
-let busyCount = 0, blockCount = 0, busyTimer = null, busyTick = null, busyStart = 0, busyBase = '';
-function busyOn(text, blocking) {
-  busyCount++;
-  clearTimeout(busyTimer);
-  busyBase = text;
-  if (!busyStart) busyStart = Date.now();
-  $('busyText').textContent = text;
-  $('busyInline').classList.add('on');
-  if (blocking !== false) { blockCount++; $('busyShield').classList.remove('hidden'); }   // invisible layer that blocks clicks while working
-  if (!busyTick) busyTick = setInterval(() => {
-    const sec = Math.round((Date.now() - busyStart) / 1000);
-    if (sec >= 3) $('busyText').textContent = busyBase + ' ' + sec + 's';   // shows that a slow answer is still being waited for
-  }, 1000);
+// Every running task is tracked separately, so the indicator always names the task that is really still running.
+const busyTasks = new Map();
+let busySeq = 0, busyTimer = null, busyTick = null;
+function busyRender() {
+  const last = Array.from(busyTasks.values()).pop();
+  if (!last) return;
+  const sec = Math.round((Date.now() - last.start) / 1000);
+  $('busyText').textContent = last.text + (sec >= 3 ? ' ' + sec + 's' : '');   // elapsed seconds show that a slow answer is still awaited
 }
-function busyOff(blocking) {
-  busyCount = Math.max(0, busyCount - 1);
-  if (blocking !== false) { blockCount = Math.max(0, blockCount - 1); if (blockCount === 0) $('busyShield').classList.add('hidden'); }
-  if (busyCount === 0) {
+function busyOn(text, blocking) {
+  const id = ++busySeq;
+  busyTasks.set(id, { text: text, start: Date.now(), blocking: blocking !== false });
+  clearTimeout(busyTimer);
+  $('busyInline').classList.add('on');
+  if (blocking !== false) $('busyShield').classList.remove('hidden');   // invisible layer that blocks clicks while working
+  busyRender();
+  if (!busyTick) busyTick = setInterval(busyRender, 1000);
+  return id;
+}
+function busyOff(id) {
+  busyTasks.delete(id);
+  if (!Array.from(busyTasks.values()).some((t) => t.blocking)) $('busyShield').classList.add('hidden');
+  if (busyTasks.size === 0) {
     clearTimeout(busyTimer);
     busyTimer = setTimeout(() => {
-      if (busyCount === 0) {
-        $('busyInline').classList.remove('on');
-        clearInterval(busyTick); busyTick = null; busyStart = 0;
-      }
+      if (busyTasks.size === 0) { $('busyInline').classList.remove('on'); clearInterval(busyTick); busyTick = null; }
     }, 150);
-  }
+  } else busyRender();
 }
 
 const READ_ACTIONS = { ping: 1, accounts: 1, list: 1 };   // safe to retry; writes are never retried (no duplicate rows)
 async function api(payload, opts) {
   const blocking = !(opts && opts.quiet);
-  busyOn(BUSY_TEXT[payload.action] || 'Working...', blocking);
+  const bid = busyOn(BUSY_TEXT[payload.action] || 'Working...', blocking);
   try {
     const tries = READ_ACTIONS[payload.action] ? 2 : 1;
     for (let attempt = 1; ; attempt++) {
       const ctl = new AbortController();
-      const timer = setTimeout(() => ctl.abort(), 120000);
+      const timer = setTimeout(() => ctl.abort(), blocking ? 120000 : 30000);   // background saves give up sooner
       let text;
       try {
         const res = await fetch(API_URL, {
@@ -418,7 +420,7 @@ async function api(payload, opts) {
       if (!data.ok) throw new Error(data.error || 'Request failed');
       return data;
     }
-  } finally { busyOff(blocking); }
+  } finally { busyOff(bid); }
 }
 
 // ---------- App ----------
@@ -827,7 +829,7 @@ function pdfName() {
 
 async function makePdf() {
   if (!window.html2pdf) { showMsg('The PDF library could not be loaded. Check the internet connection and reload.', false); return; }
-  busyOn('Creating PDF...');
+  const bid = busyOn('Creating PDF...');
   const W = 741;   // html2pdf lays the page out at the letter-size printable width (about 741px)
   const host = document.createElement('div');
   host.style.cssText = 'position:absolute;left:0;top:0;z-index:-1;width:' + W + 'px;background:#fff;';
@@ -849,7 +851,7 @@ async function makePdf() {
     }).from(copy).save();
     showMsg('PDF saved: ' + pdfName(), true);
   } catch (e) { showMsg('PDF failed: ' + (e && e.message || e), false); }
-  finally { host.remove(); busyOff(); }
+  finally { host.remove(); busyOff(bid); }
 }
 
 $('pdfBtn').onclick = makePdf;
