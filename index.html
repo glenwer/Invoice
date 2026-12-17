@@ -52,7 +52,10 @@
   .row3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
   .row3o { display: grid; grid-template-columns: 1fr 1fr 1.5fr; gap: 8px; }
   @media (max-width: 560px) { .row3o { grid-template-columns: 1fr 1fr; } .row3o > :last-child { grid-column: 1 / -1; } }
-  .rowcalc { display: grid; grid-template-columns: .7fr 1fr 1fr .9fr 1.1fr 1.2fr; gap: 6px; }
+  .rowcalc { display: grid; grid-template-columns: .75fr .7fr 1fr 1fr .9fr 1.1fr 1.2fr; gap: 6px; }
+  td.typ { text-align: center; font-weight: 700; }
+  td.typ.o { color: var(--brand-dark); }
+  th.typ { text-align: center; }
   @media (max-width: 640px) { .rowcalc { grid-template-columns: 1fr 1fr 1fr; } }
   .rowcalc input { padding-left: 7px; padding-right: 4px; }
   th.cnt, td.cnt { text-align: left; width: 56px; padding-left: 10px; color: var(--muted); }
@@ -213,6 +216,10 @@
         </div>
         <div class="rowcalc">
           <div>
+            <label for="type">Type (L/O)</label>
+            <select id="type"><option value="L">L</option><option value="O">O</option></select>
+          </div>
+          <div>
             <label for="qty">Qty</label>
             <input id="qty" type="number" inputmode="numeric" min="1" step="1" value="1">
           </div>
@@ -237,7 +244,7 @@
             <div class="readout"><span id="totalPreview">$0.00</span></div>
           </div>
         </div>
-        <div class="meta" style="margin-top:4px">Unit Price = Price &times; (1 + Tax) + Delivery</div>
+        <div class="meta" style="margin-top:4px">Unit Price = Price &times; (1 + Tax) + Delivery &nbsp;&middot;&nbsp; Type: L = Local delivery, O = Out of Town (sent by Teleflora)</div>
         <button class="btn block" id="saveBtn" type="button">Add Order</button>
         <button class="btn ghost block hidden" id="cancelEditBtn" type="button" style="margin-top:6px">Cancel Edit</button>
       </div>
@@ -247,7 +254,7 @@
       <div class="tablewrap">
         <table>
           <thead>
-            <tr><th class="cnt">Count</th><th>Order</th><th>Delivery</th><th>Name &amp; Town</th><th class="num">Qty</th><th class="num">Unit</th><th class="num">Total</th><th></th></tr>
+            <tr><th class="cnt">Count</th><th>Order</th><th>Delivery</th><th>Name &amp; Town</th><th class="typ">Type</th><th class="num">Qty</th><th class="num">Unit</th><th class="num">Total</th><th></th></tr>
           </thead>
           <tbody id="rows"></tbody>
         </table>
@@ -494,6 +501,7 @@ function resetForm() {
   $('deliveryDate').value = todayStr();
   $('nameTown').value = '';
   $('qty').value = 1;
+  $('type').value = localStorage.getItem('invType') === 'O' ? 'O' : 'L';
   $('price').value = '';
   const dv = localStorage.getItem('invDelivery');
   $('delivery').value = (dv !== null && dv !== '' && !isNaN(dv)) ? Number(dv).toFixed(2) : '15.00';
@@ -534,6 +542,7 @@ $('account').addEventListener('change', () => {
 });
 $('month').addEventListener('change', refresh);
 $('cancelEditBtn').onclick = resetForm;
+$('type').addEventListener('change', () => localStorage.setItem('invType', $('type').value));
 
 $('refreshBtn').onclick = async () => {
   const btn = $('refreshBtn');
@@ -591,14 +600,16 @@ function renderRows(data) {
       '<td>' + esc(isoToMdy(r.orderDate)) + '</td>' +
       '<td>' + esc(isoToMdy(r.deliveryDate)) + '</td>' +
       '<td>' + esc(r.nameTown) + '</td>' +
+      '<td class="typ' + (r.type === 'O' ? ' o' : '') + '">' + (r.type === 'O' ? 'O' : 'L') + '</td>' +
       '<td class="num">' + esc(r.qty) + '</td>' +
       '<td class="num">' + money(r.unitPrice) + '</td>' +
       '<td class="num">' + money(r.total) + '</td>' +
       '<td class="act"><button class="edit" data-edit="' + r.row + '" title="Edit" aria-label="Edit">' + PENCIL_SVG + '</button><button class="del" data-del="' + r.row + '" title="Delete" aria-label="Delete">' + TRASH_SVG + '</button></td>' +
       '</tr>';
-  }).join('') || '<tr><td colspan="8" class="meta">No orders for this month.</td></tr>';
+  }).join('') || '<tr><td colspan="9" class="meta">No orders for this month.</td></tr>';
   $('grandTotal').textContent = money(total);
-  $('capacityMeta').textContent = 'Sheet usage: ' + data.used + ' / ' + data.capacity + ' rows (all months)';
+  const nO = rows.filter((r) => r.type === 'O').length;
+  $('capacityMeta').textContent = 'Sheet usage: ' + data.used + ' / ' + data.capacity + ' rows (all months)  \u00b7  This month: Local ' + (rows.length - nO) + ', Out of Town ' + nO;
 
   $('unassignedBox').innerHTML = data.unassigned.length
     ? '<div class="warn">' + data.unassigned.length + ' row(s) have no invoice month and are not included in any invoice: ' +
@@ -620,6 +631,7 @@ function startEdit(r) {
   $('deliveryDate').value = r.deliveryDate;
   $('nameTown').value = r.nameTown;
   $('qty').value = r.qty;
+  $('type').value = r.type === 'O' ? 'O' : 'L';
   $('price').value = '';
   $('unitPrice').value = r.unitPrice;
   updatePreview();
@@ -660,6 +672,7 @@ $('saveBtn').onclick = async () => {
     deliveryDate: $('deliveryDate').value,
     nameTown: $('nameTown').value,
     qty: $('qty').value,
+    type: $('type').value,
     unitPrice: $('unitPrice').value
   };
   btn.disabled = true;
