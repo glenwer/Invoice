@@ -216,8 +216,8 @@
         </div>
         <div class="rowcalc">
           <div>
-            <label for="type">Type (L/O)</label>
-            <select id="type"><option value="O" selected>O</option><option value="L">L</option></select>
+            <label for="type">Type</label>
+            <select id="type"><option value="O" selected>Out</option><option value="L">Loc</option></select>
           </div>
           <div>
             <label for="qty">Qty</label>
@@ -244,7 +244,7 @@
             <div class="readout"><span id="totalPreview">$0.00</span></div>
           </div>
         </div>
-        <div class="meta" style="margin-top:4px">Unit Price = Price &times; (1 + Tax) + Delivery &nbsp;&middot;&nbsp; Type: L = Local delivery, O = Out of Town (sent by Teleflora)</div>
+        <div class="meta" style="margin-top:4px">Unit Price = Price &times; (1 + Tax) + Delivery &nbsp;&middot;&nbsp; Type: Loc = Local delivery, Out = Out of Town (sent by Teleflora)</div>
         <button class="btn block" id="saveBtn" type="button">Add Order</button>
         <button class="btn ghost block hidden" id="cancelEditBtn" type="button" style="margin-top:6px">Cancel Edit</button>
       </div>
@@ -601,7 +601,7 @@ function renderRows(data) {
       '<td>' + esc(isoToMdy(r.orderDate)) + '</td>' +
       '<td>' + esc(isoToMdy(r.deliveryDate)) + '</td>' +
       '<td>' + esc(r.nameTown) + '</td>' +
-      '<td class="typ' + (r.type === 'O' ? ' o' : '') + '">' + (r.type === 'O' ? 'O' : 'L') + '</td>' +
+      '<td class="typ' + (r.type === 'O' ? ' o' : '') + '">' + (r.type === 'O' ? 'Out' : 'Loc') + '</td>' +
       '<td class="num">' + esc(r.qty) + '</td>' +
       '<td class="num">' + money(r.unitPrice) + '</td>' +
       '<td class="num">' + money(r.total) + '</td>' +
