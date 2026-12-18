@@ -83,6 +83,9 @@
   .tablewrap { overflow: auto; max-height: 32vh; }
   .totalbar { display: flex; justify-content: space-between; font-weight: 800; padding: 8px 5px 0; font-size: 15px; }
   .hidden { display: none !important; }
+  .paidrow { display: flex; align-items: center; gap: 10px; margin-top: 6px; }
+  .paidflag { color: var(--danger); font-weight: 800; font-size: 16px; letter-spacing: .04em; animation: blinkflag 1s step-start infinite; }
+  @keyframes blinkflag { 50% { opacity: 0; } }
   dialog { border: 1px solid var(--line); border-radius: 12px; padding: 14px; width: min(460px, 94vw); background: var(--card); color: var(--text); }
   dialog::backdrop { background: rgba(0,0,0,.35); }
 
@@ -192,7 +195,7 @@
           <input id="dueDate" type="date">
           <label for="paidDate">Paid Date</label>
           <input id="paidDate" type="date">
-          <button class="btn sm" id="paidBtn" type="button" style="margin-top:6px">Save Dates</button>
+          <div class="paidrow"><span id="paidFlag" class="paidflag hidden">PAID</span><button class="btn sm" id="paidBtn" type="button">Save Dates</button></div>
         </div>
       </div>
     </div>
@@ -483,11 +486,15 @@ function setDefaultDates() {
   $('dueDate').value = d ? d.due : '';
   dirtyDue = false;
 }
+function updatePaidFlag() { $('paidFlag').classList.toggle('hidden', !$('paidDate').value); }
+$('paidDate').addEventListener('input', updatePaidFlag);
+$('paidDate').addEventListener('change', updatePaidFlag);
 function applyDates(data) {
   const d = defaultDates();
   $('invDate').value = data.invoiceDate || (d ? d.inv : '');
   $('dueDate').value = data.dueDate || (d ? d.due : '');
   $('paidDate').value = data.paidDate || '';
+  updatePaidFlag();
   dirtyDue = false;
 }
 $('invDate').addEventListener('change', () => { if (!dirtyDue && $('invDate').value) $('dueDate').value = addDaysIso($('invDate').value, 15); });
